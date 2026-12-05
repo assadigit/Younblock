@@ -33,7 +33,7 @@ var d87Default = []string{
 }
 
 func TestRoutedAppsDefaultIsTheD87List(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestRoutedAppsDefaultIsTheD87List(t *testing.T) {
 }
 
 func TestRoutedAppsTracksSavedSettings(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestRoutedAppsDebug1FileMigratesToDefault(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(v2Empty), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewEngine(dir, nil, nil)
+	m, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestRoutedAppsDebug2FileMigratesToDefault(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(v3OldDefault), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewEngine(dir, nil, nil)
+	m, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -200,7 +200,7 @@ func TestRoutedAppsV3CustomListSurvives(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "settings.json"), []byte(v3Custom), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	m, err := NewEngine(dir, nil, nil)
+	m, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestRoutedAppsV3CustomListSurvives(t *testing.T) {
 
 func TestRoutedAppsSurvivesEngineRestartCycle(t *testing.T) {
 	dir := t.TempDir()
-	m, err := NewEngine(dir, nil, nil)
+	m, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestRoutedAppsSurvivesEngineRestartCycle(t *testing.T) {
 
 	// A fresh engine over the same config dir (the process-death path):
 	// the list persisted and the new facade reports it.
-	m2, err := NewEngine(dir, nil, nil)
+	m2, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine(2): %v", err)
 	}

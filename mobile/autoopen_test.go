@@ -19,7 +19,7 @@ import (
 // LoadFor defaults) reports the ruling's true, as the JSON shape the
 // Kotlin reader parses.
 func TestAutoOpenYouTubeDefaultOn(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -38,7 +38,7 @@ func TestAutoOpenYouTubeDefaultOn(t *testing.T) {
 // TestAutoOpenYouTubeTracksSavedSettings: the WebView's save path moves
 // the facade's answer both ways — the switch is a real switch.
 func TestAutoOpenYouTubeTracksSavedSettings(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

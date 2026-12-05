@@ -22,7 +22,7 @@ import (
 )
 
 func TestReportSectionWithoutTun(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

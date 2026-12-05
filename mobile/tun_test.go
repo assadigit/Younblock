@@ -190,7 +190,7 @@ func newServingHarness(t *testing.T) (*Engine, *countingProtector) {
 
 	protector := &countingProtector{}
 	newTLS := func() *tls.Config { return &tls.Config{RootCAs: pool} }
-	m, err := newEngineForTest(dir, protector, &recordingSink{}, func(o *engine.Options) {
+	m, err := newEngineForTest(dir, protector, &recordingSink{}, okProbe{}, func(o *engine.Options) {
 		o.AllowPrivateTargets = true
 		o.ResolverTLS = newTLS()
 		o.WatchdogInterval = time.Hour
@@ -367,7 +367,7 @@ func TestTunLifecycle(t *testing.T) {
 // death on the next write.
 func TestTunRequiresServing(t *testing.T) {
 	dir := t.TempDir()
-	m, err := NewEngine(dir, nil, nil)
+	m, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

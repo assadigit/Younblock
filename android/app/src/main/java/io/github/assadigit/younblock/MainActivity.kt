@@ -6,6 +6,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
@@ -36,12 +38,24 @@ import kotlin.system.exitProcess
  * it), and the service start is single-flight through its own running
  * flag.
  *
+ * The internet preflight (D124) rides the same door ordering: the engine
+ * verifies connectivity BEFORE the start gate — so before the consent
+ * and the TUN — and the state's "preflight" flag is what this listener
+ * keys on: while it is true the VPN service is NOT started (a failed
+ * preflight must never create a VPN session; the verdict arrives as the
+ * next state event — "error" with the typed NO_INTERNET code the page
+ * words, or a connecting state that starts the consent flow here). The
+ * native half is [NativeConnectivity], handed to the engine at
+ * construction: ConnectivityManager, NET_CAPABILITY_INTERNET +
+ * NET_CAPABILITY_VALIDATED, VPN transports skipped.
+ *
  * Reconciliation (doc 04 §5: "UI re-projects from GetState on next
  * resume, never a stale Connected"): [onResume] re-derives what should
- * be running — a connecting engine with no service gets the service
- * path restarted; a serving engine with no service (a state the gate
- * makes unreachable, kept as defense in depth) is stopped, because
- * without the service nothing routes and "Connected" would overstate.
+ * be running — a connecting engine past its preflight with no service
+ * gets the service path restarted; a serving engine with no service (a
+ * state the gate makes unreachable, kept as defense in depth) is
+ * stopped, because without the service nothing routes and "Connected"
+ * would overstate.
  *
  * The bridge's threading contract (doc 04 §4): gomobile calls run on
  * the calling thread; engine events arrive on the emitting goroutine —
@@ -52,11 +66,24 @@ class MainActivity : Activity() {
 
     private lateinit var webView: WebView
 
-    /** Reacts to engine state: connect flow on leaving "off". */
+    /**
+     * Reacts to engine state: the connect flow on the phases that can
+     * carry it. "connecting"/"on"/"degraded" start (or re-derive) the
+     * VPN service path — EXCEPT while the internet preflight is still
+     * running (the state's preflight flag): the engine is deciding
+     * whether a connect may happen at all, and a verdict of "no internet"
+     * must arrive with no VPN session ever created. "error" and
+     * "stopping" do nothing: a failed run shows on the page, and a
+     * running service unwinds itself through its own state listener.
+     */
     private val stateListener = { name: String, json: String ->
         if (name == "state") {
-            val phase = org.json.JSONObject(json).optString("phase", "")
-            if (phase.isNotEmpty() && phase != "off" && phase != "stopping") {
+            val state = org.json.JSONObject(json)
+            val phase = state.optString("phase", "")
+            val preflight = state.optBoolean("preflight", false)
+            val drivesService =
+                (phase == "connecting" || phase == "on" || phase == "degraded") && !preflight
+            if (drivesService) {
                 runOnUiThread { ensureVpnService() }
             }
         }
@@ -114,18 +141,30 @@ class MainActivity : Activity() {
      * UI or a missed event. The quit gate (D112) is defense in depth:
      * once a confirmed Quit is in flight, reconciliation must not
      * re-derive itself into a service start.
+     *
+     * The internet preflight's flag (D124) holds the service path the
+     * same way the event listener holds it: a "connecting" engine that
+     * is still inside the preflight gets NO service start here — the
+     * engine's own next state event drives it (the pass emits a
+     * preflight-free connecting state; a failure lands in "error" with
+     * no session ever created).
      */
     private fun reconcile() {
         if (YounblockVpnService.quitting) return
         val engine = EngineHolder.engine ?: return
-        val phase = org.json.JSONObject(engine.state).optString("phase", "off")
+        val state = org.json.JSONObject(engine.state)
+        val phase = state.optString("phase", "off")
         when {
             // The service owns the live cycle; nothing to fix.
             YounblockVpnService.running -> return
-            // A connect attempt whose service is gone (system killed it):
-            // re-run the consent→service path. The engine is held at the
-            // start gate meanwhile — "connecting", never a false Connected.
-            phase == "connecting" && !consentPending -> ensureVpnService()
+            // A connect attempt past its preflight whose service is gone
+            // (system killed it): re-run the consent→service path. The
+            // engine is held at the start gate meanwhile — "connecting",
+            // never a false Connected. Still preflighting: wait for the
+            // engine's own verdict event.
+            phase == "connecting" &&
+                !consentPending &&
+                !state.optBoolean("preflight", false) -> ensureVpnService()
             // Serving without the service cannot route: the gate makes
             // this unreachable, but if it ever happens the honest answer
             // is disconnect, not a stale "Connected".
@@ -606,6 +645,7 @@ object EngineHolder {
                 context.filesDir.absolutePath,
                 VpnProtector,
                 EngineEvents,
+                NativeConnectivity(context),
             )
             // M8-p (ADR-0015): name the exact build in every diagnostic
             // report — versionName alone stays 1.6.6 across debug rounds,
@@ -642,5 +682,66 @@ object EngineHolder {
             engine = created
             return created
         }
+    }
+}
+
+/**
+ * The internet preflight's native door (D124): the OS's own, current view
+ * of internet reachability, read from ConnectivityManager — the one place
+ * Android keeps it. One string crosses the bridge (the engine whitelists
+ * the vocabulary; anything unrecognized, and any exception, reads as
+ * "unknown" so the engine's own HTTPS probe decides — a broken door must
+ * never block a connect):
+ *
+ *  - "ok":      some network holds NET_CAPABILITY_INTERNET and
+ *               NET_CAPABILITY_VALIDATED — Android's own captive-portal
+ *               probe already verified the internet on it. Wi-Fi and
+ *               cellular count identically (the scan is transport-blind
+ *               apart from the VPN skip); this is the fast-pass that
+ *               skips the engine's own probe.
+ *  - "none":    no internet-capable network exists at all — Wi-Fi off,
+ *               Wi-Fi enabled but not joined, no cellular. Nothing could
+ *               route the engine's probe either; the connect fails here
+ *               without one.
+ *  - "unknown": networks with the internet capability exist but none is
+ *               validated — the router-without-internet and the
+ *               working-but-unvalidated shapes look identical from the
+ *               capability flags. The engine's own probe tells them
+ *               apart.
+ *
+ * VPN-transport networks are skipped outright: a VPN network is not an
+ * independent internet source (ours is the app's own routing filter —
+ * mistaking it for connectivity would be exactly the false positive the
+ * preflight exists to prevent — and another app's VPN is its own
+ * question, while its underlying Wi-Fi/cellular is still listed here
+ * anyway). The engine consults this door BEFORE the VPN consent and the
+ * TUN, so the answer describes the underlying network.
+ *
+ * Thread-safety: ConnectivityManager's getters are thread-safe and
+ * answered from cached state — the engine calls this from its connect
+ * goroutine (the same contract the protect hook already rides).
+ */
+class NativeConnectivity(private val context: Context) : mobile.ConnectivityProbe {
+
+    override fun internetVerdict(): String = runCatching { verdict() }.getOrDefault(UNKNOWN)
+
+    private fun verdict(): String {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return UNKNOWN
+        var internetCapable = false
+        for (network in cm.allNetworks) {
+            val caps = cm.getNetworkCapabilities(network) ?: continue
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+            if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) continue
+            internetCapable = true
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return OK
+        }
+        return if (internetCapable) UNKNOWN else NONE
+    }
+
+    private companion object {
+        const val OK = "ok"
+        const val NONE = "none"
+        const val UNKNOWN = "unknown"
     }
 }

@@ -71,6 +71,14 @@ type State struct {
         // gate). Meaningful only while phase is on/degraded; false
         // everywhere else.
         Warm bool `json:"warm"`
+        // Preflight (D124): true while the connect run is still verifying
+        // internet connectivity — before the start gate, the listener and
+        // any attach. The screen keeps showing "connecting" (the loading
+        // state); the Android shell reads this to hold the VPN service start
+        // until the verdict lands as the next state event. Omitempty keeps
+        // every non-connecting (and post-preflight) state byte-compatible
+        // with hosts that never knew the field.
+        Preflight bool `json:"preflight,omitempty"`
         // LatencyMs is the last measured YouTube round-trip through the whole
         // chain (secure lookup + connect + request), refreshed by every health
         // check while on (user-requested "ping"; docs/DECISIONS.md D41). Nil when no
@@ -132,6 +140,19 @@ type Options struct {
         NetworkPollInterval time.Duration
         // InterfaceLister overrides the interface address source (R19 tests).
         InterfaceLister func() ([]net.Addr, error)
+        // The connect-time internet preflight (D124). The four Probe* fields
+        // are test seams over preflight.go's steps; production leaves them
+        // zero and reads config.InternetProbe* — the endpoints, the
+        // per-attempt timeout and the hedge stagger. ProbeTLS overrides the
+        // probe client's TLS config (tests trust a local fake endpoint; the
+        // certificate check is the anti-captive-portal proof, so production
+        // keeps the defaults). ProbeInterfaces overrides the interface
+        // enumeration behind the active-connection fast-fail.
+        ProbeEndpoints  []string
+        ProbeTimeout    time.Duration
+        ProbeHedge      time.Duration
+        ProbeTLS        *tls.Config
+        ProbeInterfaces func() ([]net.Interface, error)
         // HealthOverrides rewrites the health.Config used by the built-in
         // checks (tests point them at local fakes).
         HealthOverrides func(*health.Config)
@@ -165,6 +186,15 @@ type Engine struct {
         port        int
         server      *proxy.Server
         statsCtx    context.CancelFunc
+
+        // preflight (D124): true while a connect run is still inside the
+        // internet preflight — the state carries it as "preflight" so the
+        // Android shell can hold the VPN service start until the verdict (a
+        // failed preflight must never create a VPN session). Meaningful only
+        // while phase is "connecting"; set by Start, cleared by the run when
+        // the check passes (see preflight.go) and by any phase transition
+        // away from connecting (setPhaseLocked).
+        preflight bool
 
         // round-3 usage session tracking (usage.go): one session per "on"
         // run, deltas of the relay counters, persisted to the usage store.
@@ -1140,6 +1170,11 @@ func (e *Engine) Start() error {
                 return errors.New("busy")
         }
         e.setPhaseLocked(PhaseConnecting, "starting")
+        // D124: the run's first act is the internet preflight — the state
+        // says so (preflight=true) from the very first emission, so the
+        // Android shell holds the VPN service start until the verdict
+        // instead of racing a consent dialog against a probe.
+        e.preflight = true
         e.runGen++
         gen := e.runGen
         e.mu.Unlock()
@@ -1456,6 +1491,13 @@ func (e *Engine) setPhaseLocked(p Phase, detail string) {
         e.phase = p
         e.detail = detail
         e.since = e.opts.Now()
+        // D124: leaving "connecting" ends the preflight window by
+        // definition — the flag must not survive into error/off/stopping
+        // states (a stale flag would tell the Android shell a settled
+        // run is still checking).
+        if p != PhaseConnecting {
+                e.preflight = false
+        }
         if p != PhaseConnecting {
                 e.detail = detail
         }
@@ -1548,6 +1590,9 @@ func (e *Engine) GetState() State {
                 Mode:   mode,
                 Method: method,
                 Warm:   e.warm,
+                // D124: only a connecting run can still be inside the
+                // preflight; every other phase reports false.
+                Preflight: e.phase == PhaseConnecting && e.preflight,
         }
         if (e.phase == PhaseOn || e.phase == PhaseDegraded) && e.latencyMs > 0 {
                 ms := e.latencyMs
@@ -1643,6 +1688,8 @@ func mapErrorCode(err error) string {
                 }
         }
         switch {
+        case errors.Is(err, errNoInternet):
+                return "NO_INTERNET"
         case errors.Is(err, proxy.ErrPortBusy):
                 return "PORT_BUSY"
         case errors.Is(err, doh.ErrUnreachable):

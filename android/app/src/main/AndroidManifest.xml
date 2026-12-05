@@ -2,14 +2,19 @@
 <!-- Younblock Android shell — the M3 skeleton (docs/android-port 07 §6).
      Permission inventory, honest and minimal:
        INTERNET                            engine sockets (DoH, upstream dials)
+       ACCESS_NETWORK_STATE               the connect-time internet preflight's native door (D124):
+                                           ConnectivityManager's capability/validation scan — a normal,
+                                           install-time permission, never runtime-asked
        FOREGROUND_SERVICE                  the M5 foreground service keeping the tunnel alive
        FOREGROUND_SERVICE_CONNECTED_DEVICE the FGS type the VPN service starts as on API 29–33 (unpoliced there)
        FOREGROUND_SERVICE_SPECIAL_USE      the FGS type the VPN service starts as on API 34+ (the debug.2 fix)
        POST_NOTIFICATIONS                  runtime permission on 13+; the state notification
        (no location, no storage beyond app-private, no SYSTEM_ALERT_WINDOW,
-        no request-install-packages; ACCESS_NETWORK_STATE deliberately NOT
-        requested — the Go netmon reads interfaces in-process, verified this
-        session, so the permission would be a lie.)
+        no request-install-packages. ACCESS_NETWORK_STATE was deliberately
+        absent before D124 — the Go netmon reads interfaces in-process —
+        and is required now: the preflight's ConnectivityManager scan
+        (NET_CAPABILITY_INTERNET/VALIDATED) refuses without it, and the
+        OS's own connectivity verdict is the whole point of the check.)
      The <queries> block is the launcher-app visibility the user-driven
      allow-list needs (D83; the block's own comment says why). The
      <service> is the M4 deliverable: YounblockVpnService, the routing
@@ -17,6 +22,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- D124 (the internet preflight): ConnectivityManager.getNetworkCapabilities
+         and allNetworks need ACCESS_NETWORK_STATE. A normal permission — granted
+         at install, never asked at runtime — and the minimal cost of reading the
+         OS's own, current internet verdict (the validated-network fast-pass and
+         the no-network fast-fail both come from here). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <!-- debug.2 (the Android 14 fix): the VPN service starts as

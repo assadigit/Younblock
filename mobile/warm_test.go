@@ -17,7 +17,7 @@ import (
 // vanishes and the shell's optBoolean default would hold the gate
 // closed forever on a warm-less host).
 func TestStateJSONCarriesWarmField(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

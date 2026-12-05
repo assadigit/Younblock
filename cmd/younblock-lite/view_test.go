@@ -5,6 +5,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -145,6 +146,16 @@ func TestScreenFailed(t *testing.T) {
 	sc = screen(engine.State{Phase: engine.PhaseError, Error: &engine.StateError{Code: "NO_TARGET_APPS"}})
 	if sc.Sub != "Could not start. Try again. (NO_TARGET_APPS)" {
 		t.Errorf("typed failed sub = %q", sc.Sub)
+	}
+	// D124 (the internet preflight): the offline failure words its own
+	// full warning — the same line the other editions show — and the
+	// lever stays the retry.
+	sc = screen(engine.State{Phase: engine.PhaseError, Error: &engine.StateError{Code: "NO_INTERNET"}})
+	if !strings.HasPrefix(sc.Sub, "No internet connection.") || !strings.Contains(sc.Sub, "then try again.") {
+		t.Errorf("NO_INTERNET failed sub = %q", sc.Sub)
+	}
+	if sc.Action != LeverRetry {
+		t.Errorf("NO_INTERNET action = %d, want retry (the Try Again)", sc.Action)
 	}
 }
 

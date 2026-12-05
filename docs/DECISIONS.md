@@ -3343,3 +3343,119 @@ explicit option.
 7. Next decision ID: D124. (D102 remains reserved for Ali's
    method-policy ruling — the per-flow preset retry question, which
    predates these.)
+
+---
+
+**D124 — the internet preflight: a connect run verifies actual
+internet reachability before anything else, and a missing internet is
+never a Connected.** The bug: every edition let a user press Connect
+with no working internet (Wi-Fi off, Wi-Fi enabled but not joined, a
+router with no internet of its own, cellular and Wi-Fi both gone) and
+could show Connected anyway — the engine's checks fail honestly there,
+but only AFTER the full start machinery ran, and the Android shell had
+already started a VPN session for a connect that was never going to
+route. The app is a filter: with no internet there is nothing to
+filter, and the screen must say so.
+
+1. **The preflight lives in the engine's connect sequence, before the
+   platform start gate (D77's door) and the listener.** The same
+   placement logic as the gate: outside the start budget (a probe on a
+   dead network is not a reason to burn the 35 s connect budget — it
+   carries its own 4 s bound), holding the phase at "connecting" (the
+   screen's loading state — never a premature Connected, never a frozen
+   lever: Start is asynchronous exactly as before, and a second press
+   while connecting is still a cancel). A failed check walks the
+   ORDINARY failure path — failStart with the typed NO_INTERNET code,
+   phase "error", the state emitted, no listener ever started, nothing
+   to unwind, no recovery loop started for a run that never existed.
+   Sitting before the start gate is also what makes the Android
+   requirement true by construction: the check runs before the VPN
+   consent and the TUN, so it measures the underlying network; the
+   app's own UID never routes through its own TUN anyway.
+
+2. **Three steps, cheapest and most authoritative first.** (a) The
+   platform's native report through a NEW optional Platform extension,
+   engine.ConnectivityReporter — (reachable, known): Android answers
+   through the Kotlin shell's ConnectivityManager scan (NET_CAPABILITY_
+   INTERNET + NET_CAPABILITY_VALIDATED, VPN transports skipped —
+   validated is a fast-pass, no internet-capable network at all is a
+   fast-fail); the stub answers "known reachable" by default so the
+   existing host tests stay hermetic (the test fabric fakes networks at
+   the health-check level; the live probe must never run under `go
+   test`), with SetInternetConnectivity to override; Windows and Linux
+   do NOT implement the interface — their OS-level signal is step (b).
+   (b) An active-connection fast-fail: any up, non-loopback interface
+   with an address (net.Interfaces — the same OS mechanism the netmon
+   already reads; Ethernet and Wi-Fi count identically because the scan
+   never sees the media type). Interface up is deliberately NOT a pass
+   — a router without internet keeps the interface up. (c) The verdict
+   where the OS cannot tell: a hedged HTTPS probe (config.
+   InternetProbeEndpoints/Timeout/Hedge) — HEAD requests, first
+   completed exchange wins, per-attempt 4 s bound, direct connections
+   (no proxy), full certificate verification (the anti-captive-portal
+   proof: an interceptor cannot forge the cert), any status code
+   counts. Endpoints: two by name (google generate_204,
+   cp.cloudflare.com) and two by IP (8.8.8.8, 1.1.1.1) so broken system
+   DNS cannot cause a false NO_INTERNET; ANY-ONE-SUCCEEDS so a blocked
+   endpoint cannot either. YouTube is deliberately not the test (it may
+   be blocked while the internet is fine — that is the product's own
+   problem), and neither are the DoH providers alone.
+
+3. **The state carries the preflight flag; the Android shell holds the
+   VPN service on it.** Start arms preflight=true before the first
+   emission; the run clears it (and re-emits the connecting state) when
+   the check passes; any phase transition away from connecting clears
+   it (setPhaseLocked). The Kotlin state listener and onResume
+   reconciliation key on it: while it is true, ensureVpnService is NOT
+   called — the engine is deciding whether a connect may happen at all,
+   and a NO_INTERNET verdict arrives with no consent dialog, no
+   service, no TUN, no notification (the regression test's "no
+   unnecessary VPN session when preflight fails"). The listener also
+   stops driving the service on "error" states (the pre-existing
+   ensureVpnService-on-any-phase sloppiness, which a preflight failure
+   would have turned into a dead-engine service). The flag is
+   omitempty in the state JSON, so every non-connecting state is
+   byte-compatible with hosts that never knew it.
+
+4. **The bridge: one string, whitelisted.** gomobile's single-return
+   rule shapes the Kotlin door: mobile.ConnectivityProbe.
+   InternetVerdict() → "ok" | "none" | "unknown", whitelisted at the
+   facade (androidConnectivityDoor — FailStart's code whitelist is the
+   pattern); anything else, and any thrown callback (recovered), reads
+   as unknown — a broken door must never block a connect, the engine's
+   own probe speaks. NewEngine grows a 4th parameter. The manifest
+   gains ACCESS_NETWORK_STATE (normal, install-time): the old comment
+   said it was deliberately absent because nothing needed it; the
+   preflight's ConnectivityManager scan needs it, and the comment now
+   says so.
+
+5. **The wording lives in the hosts, the typing in the engine — the
+   NO_TARGET_APPS split (D81), verbatim.** The engine emits the typed
+   NO_INTERNET code; the Svelte screen's backend.ts (the Android
+   WebView and the web editions), the Wails bridge (a new optional
+   MessageSource the engine adapter implements), and the lite exe's
+   failedSubLine each word the same line: "No internet connection.
+   Younblock needs an active internet connection to work. Please
+   connect to Wi-Fi or enable mobile data, then try again." The failed
+   state's lever is already the retry (Try Again without a restart, and
+   the retry re-runs the whole preflight: internet back → connects,
+   still offline → the same honest warning).
+
+6. **What is deliberately untouched.** The YouTube routing, secure DNS,
+   fragmentation, both desktops' proxy management, the Android app
+   routing, the self-repair/watchdog/heal machinery, the UI design: no
+   line of them changes. Scenario D (the internet dies AFTER the
+   preflight, mid-start) is owned by the existing checks — the
+   QuickCheck fails, the sweep runs, the run settles degraded with its
+   recovery loops, exactly as before (the task's own instruction: detect
+   through the existing mechanisms, alter nothing). The stub's
+   fast-pass is the one production-visible trade: a Linux machine whose
+   adapter failed to initialize (the select_linux fallback) or a dev
+   build on another GOOS skips the OS-report step — but both still run
+   the interface scan and the probe (stub.New's zero verdict is
+   unknown; only the test constructor fast-passes), so no supported
+   platform bypasses the check.
+
+7. Next decision ID: D125. (D102 remains reserved for Ali's
+   method-policy ruling — the per-flow preset retry question, which
+   predates these.)

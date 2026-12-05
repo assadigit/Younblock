@@ -36,7 +36,7 @@ func waitForFailStartPhase(t *testing.T, m *Engine, want string, timeout time.Du
 // lands in phase "error" with the typed code — the page's honest
 // "Can't Connect" with a reason, not a silent unwind.
 func TestFailStartRefusesHeldRun(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestFailStartRefusesHeldRun(t *testing.T) {
 // the shell opens the gate (the user installed an app; the service
 // re-established), a retry Start connects normally.
 func TestFailStartRecoversOnNextConnect(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestFailStartRecoversOnNextConnect(t *testing.T) {
 // TestFailStartNotHeldOnOpenGate — an open gate holds no run to refuse:
 // the facade reports NOT_HELD and touches nothing.
 func TestFailStartNotHeldOnOpenGate(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -110,7 +110,7 @@ func TestFailStartNotHeldOnOpenGate(t *testing.T) {
 // TestFailStartBadCode — the code vocabulary is whitelisted at the
 // bridge: no arbitrary error injection.
 func TestFailStartBadCode(t *testing.T) {
-	m, err := NewEngine(t.TempDir(), nil, nil)
+	m, err := NewEngine(t.TempDir(), nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

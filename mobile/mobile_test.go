@@ -200,7 +200,7 @@ func waitForPhase(t *testing.T, m *Engine, want engine.Phase, timeout time.Durat
 
 func TestFacadePlatformAndJSONAPI(t *testing.T) {
 	dir := t.TempDir()
-	m, err := NewEngine(dir, nil, nil)
+	m, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -255,7 +255,7 @@ func TestFacadePlatformAndJSONAPI(t *testing.T) {
 func TestFacadeStartStopCycle(t *testing.T) {
 	dir := t.TempDir()
 	sink := &recordingSink{}
-	m, err := NewEngine(dir, nil, sink)
+	m, err := NewEngine(dir, nil, sink, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -354,7 +354,7 @@ func TestProtectCallCountingThroughEngine(t *testing.T) {
 	protector := &countingProtector{}
 	sink := &recordingSink{}
 	newTLS := func() *tls.Config { return &tls.Config{RootCAs: pool} }
-	m, err := newEngineForTest(dir, protector, sink, func(o *engine.Options) {
+	m, err := newEngineForTest(dir, protector, sink, okProbe{}, func(o *engine.Options) {
 		o.AllowPrivateTargets = true // tests only: the fakes live on 127.0.0.1
 		o.ResolverTLS = newTLS()
 		o.WatchdogInterval = time.Hour // keep the test quiet
@@ -410,7 +410,7 @@ func TestProtectCallCountingThroughEngine(t *testing.T) {
 func TestNoticeForwarding(t *testing.T) {
 	dir := t.TempDir()
 	sink := &recordingSink{}
-	m, err := NewEngine(dir, nil, sink)
+	m, err := NewEngine(dir, nil, sink, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
@@ -450,7 +450,7 @@ func eventsRaw(r *recordingSink) []string {
 func TestWebUILifecycle(t *testing.T) {
 	dir := t.TempDir()
 	sink := &recordingSink{}
-	m, err := NewEngine(dir, nil, sink)
+	m, err := NewEngine(dir, nil, sink, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}

@@ -223,7 +223,13 @@ func screen(st engine.State) Screen {
 // words win when they are more specific than the generic line — the
 // engine's typed code is shown honestly even unworded (the lite's
 // established form, D114); a plain connect failure maps to the spec copy.
+// D124 (the internet preflight): the typed NO_INTERNET code carries its
+// own full line — the offline warning the other editions word too, so
+// every platform answers the same shape.
 func failedSubLine(err *engine.StateError) string {
+	if err != nil && err.Code == "NO_INTERNET" {
+		return "No internet connection. Younblock needs an active internet connection to work. Please connect to Wi-Fi or enable mobile data, then try again."
+	}
 	if err != nil && err.Code != "" {
 		return fmt.Sprintf("Could not start. Try again. (%s)", err.Code)
 	}

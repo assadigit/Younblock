@@ -97,6 +97,14 @@ export interface NetworkTestStatus {
  *  it apart from the more specific engine errors (v3.ts: failedSubLine). */
 export const GENERIC_CONNECT_ERROR = "Could not connect. Try again.";
 
+/** The typed NO_INTERNET failure's line (D124, the connect-time preflight):
+ *  the engine refused to start a connection because the device has no
+ *  working internet — the warning tells the user what to do about it, and
+ *  the failed state's lever is the Try Again action. Same shape as the
+ *  NO_TARGET_APPS wording: the engine's typed code, the host's words. */
+export const NO_INTERNET_ERROR =
+  "No internet connection. Younblock needs an active internet connection to work. Please connect to Wi-Fi or enable mobile data, then try again.";
+
 /** The backend surface the screen talks to. */
 export interface Backend {
   getSnapshot(): Promise<Snapshot>;
@@ -617,7 +625,9 @@ class HttpBackend implements Backend {
         phase === "error"
           ? state.error?.code === "NO_TARGET_APPS"
             ? "None of the apps on your list is installed — or the list is empty (the default list — YouTube, Chrome, Firefox, Opera, Brave — may have been removed). Add an app in the menu, then try again."
-            : GENERIC_CONNECT_ERROR
+            : state.error?.code === "NO_INTERNET"
+              ? NO_INTERNET_ERROR
+              : GENERIC_CONNECT_ERROR
           : null,
       // The engine's health signal (internal/engine health.go: the self-test
       // flaps the run between on and degraded). Folded here into the v3

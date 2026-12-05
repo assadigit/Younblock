@@ -46,6 +46,19 @@ type ProtectFunc func(fd int32) bool
 // owns the notification channel and any rate limiting).
 type NotifyFunc func(kind engine.NoticeKind, text string)
 
+// ConnectivityFunc is the shell's native connectivity door (D124, the
+// internet preflight's engine.ConnectivityReporter half): Kotlin answers
+// from ConnectivityManager — a network with NET_CAPABILITY_INTERNET and
+// NET_CAPABILITY_VALIDATED (excluding VPN transports) is (true, true);
+// no internet-capable network at all is (false, true); anything else
+// (networks exist, none validated) is (false, false) and the engine's own
+// interface scan and HTTPS probe decide. Nil reports unknown.
+//
+// The door is consulted BEFORE the start gate — before the VPN consent
+// and the TUN — so the answer describes the underlying Wi-Fi/cellular
+// network, never the app's own VPN interface.
+type ConnectivityFunc func() (reachable, known bool)
+
 // Options configures the adapter. All fields are optional; the zero
 // adapter is a well-behaved no-op like the stub (tests and cmd/core use
 // it that way), while the mobile/ facade fills in the real doors.
@@ -58,6 +71,9 @@ type Options struct {
 	Protect ProtectFunc
 	// Notify is the shell notice callback (nil drops notices).
 	Notify NotifyFunc
+	// Connectivity is the shell's native connectivity door (nil reports
+	// unknown; the engine's own probe then decides).
+	Connectivity ConnectivityFunc
 }
 
 // Platform implements engine.Platform for Android.
@@ -152,6 +168,19 @@ func (p *Platform) ConfigDir() string { return p.opts.ConfigDir }
 
 // RestoreProxy is a no-op: nothing was ever changed.
 func (p *Platform) RestoreProxy() error { return nil }
+
+// InternetConnectivity implements engine.ConnectivityReporter (D124):
+// the shell's door, verbatim. The engine wraps the call with its own
+// recover-and-bound guard (preflight.go's nativeConnectivity), so a
+// hanging or throwing Kotlin callback degrades to "unknown" — the
+// engine's own probe decides — instead of holding the connect run.
+// A nil door reports unknown the same way.
+func (p *Platform) InternetConnectivity(ctx context.Context) (reachable, known bool) {
+	if p.opts.Connectivity == nil {
+		return false, false
+	}
+	return p.opts.Connectivity()
+}
 
 // SetStartReady arms or opens the engine's start gate (D77). ready=true
 // is idempotent; ready=false re-arms a closed gate (the next connect run

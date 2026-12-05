@@ -163,12 +163,15 @@ func (e *Engine) cancelCurrentRun() {
 }
 
 // connectSequence is the full Start sequence (file 01, section 10):
-// starting -> checking -> (heal sweep) -> on | degraded, capped at the
-// total timeout. The M5 platform start gate (D77, optional) sits BEFORE
+// starting -> internet preflight (D124) -> platform start gate ->
+// checking -> (heal sweep) -> on | degraded, capped at the total
+// timeout. The M5 platform start gate (D77, optional) sits BEFORE
 // the listener: the run holds in "connecting" while the platform is not
 // ready, outside the start budget — a consent dialog is not a network
 // failure — and a cancellation exits quietly (the canceller owns the
-// phase).
+// phase). The internet preflight sits before the gate for the same
+// reason (and so Android's check rides the underlying network, before
+// any TUN exists).
 func (e *Engine) connectSequence(gen uint64) {
 	// runCtx is the run's lifetime: cancelled by Stop / a second Start /
 	// Shutdown through the runCancel registration below. The start budget
@@ -194,6 +197,32 @@ func (e *Engine) connectSequence(gen uint64) {
 	if old != nil {
 		old()
 	}
+
+	// The internet preflight (D124): BEFORE the platform start gate — on
+	// Android that means before the VPN consent and the TUN, so the
+	// connectivity decision rides the underlying network and a failed
+	// check happens with no VPN session ever created. It runs outside the
+	// start budget (the probe carries its own short bound, like the gate's
+	// hold: a permission dialog is not a network failure, and neither is
+	// a bounded probe on a dead network), and the phase honestly holds
+	// "connecting" with preflight=true in the state.
+	if err := e.preflightInternet(runCtx); err != nil {
+		if runCtx.Err() != nil {
+			// Cancelled (Stop / a second Start / Shutdown): the canceller
+			// owns the phase transition — quiet exit, the D77 rule.
+			e.logger.Info("connect run released during the internet preflight",
+				"reason", errKind(err))
+			return
+		}
+		e.failStart(err)
+		return
+	}
+	// The verdict is in and it is "internet available": clear the flag and
+	// re-emit the connecting state. The Android shell starts the VPN
+	// consent/service flow on this event (it held it while the flag was
+	// up); the desktop shells see an ordinary connecting state and proceed
+	// exactly as before.
+	e.preflightPass()
 
 	if g, ok := e.platform.(StartGater); ok {
 		if err := g.WaitStartReady(runCtx); err != nil {

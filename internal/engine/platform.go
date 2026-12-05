@@ -74,6 +74,40 @@ type Platform interface {
 	RestoreProxy() error
 }
 
+// ConnectivityReporter is an optional Platform extension behind the
+// connect-time internet preflight (docs/DECISIONS.md D124): a platform
+// whose operating system carries its own, current view of internet
+// reachability reports it here, and the engine's connect run consults
+// it BEFORE the start gate and the listener.
+//
+// The two booleans are deliberately separate — they are not one verdict:
+//
+//   - known && reachable: the OS itself has VERIFIED internet access
+//     (on Android: a network with NET_CAPABILITY_INTERNET and
+//     NET_CAPABILITY_VALIDATED, excluding VPN transports). The preflight
+//     passes without its own probe — the OS's own captive-portal check
+//     already ran one, so asking again would only add latency.
+//   - known && !reachable: the OS knows there is categorically no usable
+//     network path (on Android: no internet-capable network at all —
+//     Wi-Fi off, Wi-Fi enabled but not joined, no cellular). The
+//     preflight fails without its own probe: nothing could route it.
+//   - !known: the OS cannot tell (Android: internet-capable networks
+//     exist but none is validated — the router-without-internet and
+//     working-but-unvalidated shapes look identical from the capability
+//     flags, and only a real exchange can tell them apart). The engine
+//     then decides with its own steps: the active-interface check and
+//     the lightweight HTTPS probe.
+//
+// Implementations must answer quickly (bounded by ctx) and must fail
+// OPEN: an error or timeout inside the native check reports !known, so
+// the engine's own probe — never a stuck OS call — is what can block a
+// connect.
+type ConnectivityReporter interface {
+	// InternetConnectivity reports the OS's own view of internet
+	// reachability as (reachable, known); see the interface comment.
+	InternetConnectivity(ctx context.Context) (reachable, known bool)
+}
+
 // StartGater is an optional Platform extension (roadmap M5, docs/DECISIONS.md
 // D77): a platform whose product semantics require an external
 // permission or readiness before traffic may route implements it, and

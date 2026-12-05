@@ -3,6 +3,7 @@
 package stub
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync"
@@ -33,6 +34,16 @@ type Platform struct {
 	autostarts  []bool
 	notices     []NoticeCall
 	restores    int
+
+	// connectivity (D124): the stub's answer to the internet preflight's
+	// native report. Default (true, true) — the stub's pretend network
+	// is the test fabric, and the tests fake connectivity at the
+	// health-check level, so the live HTTPS probe never runs under
+	// `go test`. SetInternetConnectivity overrides it (the preflight's
+	// own tests and the Linux init-failure fallback set unknown, so the
+	// engine's interface scan and probe decide).
+	connReachable bool
+	connKnown     bool
 }
 
 // New returns a stub platform using the default config directory.
@@ -47,7 +58,7 @@ func New() *Platform {
 // NewWithDir returns a stub platform with an explicit config directory
 // (tests pass a temp folder).
 func NewWithDir(dir string) *Platform {
-	return &Platform{dir: dir}
+	return &Platform{dir: dir, connReachable: true, connKnown: true}
 }
 
 // Name reports "stub".
@@ -109,6 +120,26 @@ func (p *Platform) RestoreProxy() error {
 	p.restores++
 	p.mu.Unlock()
 	return nil
+}
+
+// SetInternetConnectivity overrides the stub's native connectivity
+// verdict (engine.ConnectivityReporter, D124). Tests drive the
+// preflight's step machine through it; the Linux adapter's
+// init-failure fallback sets (false, false) — unknown — so real users
+// in that corner still get the engine's own interface scan and probe.
+func (p *Platform) SetInternetConnectivity(reachable, known bool) {
+	p.mu.Lock()
+	p.connReachable, p.connKnown = reachable, known
+	p.mu.Unlock()
+}
+
+// InternetConnectivity implements engine.ConnectivityReporter: the
+// stub's pretend network reports "connected and verified" by default
+// (see the field's comment for why), whatever a caller last set.
+func (p *Platform) InternetConnectivity(ctx context.Context) (reachable, known bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.connReachable, p.connKnown
 }
 
 // AttachCalls returns the recorded Attach calls.

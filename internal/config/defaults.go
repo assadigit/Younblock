@@ -861,6 +861,37 @@ const HealSweepCooldown = 10 * time.Minute
 // StartTotalTimeout — maximum time from pressing the button to a final answer.
 const StartTotalTimeout = 35 * time.Second
 
+// InternetProbeTimeout — how long ONE preflight probe endpoint may take
+// before it counts as failed. The connect-time internet preflight (the
+// "no internet" guard, D124) runs before the listener: a slow-but-alive
+// endpoint answers well inside this; a dead network answers with a
+// timeout at exactly this. Deliberately short (the 3–5 s band) so an
+// offline press of Connect fails honestly instead of hanging the lever.
+const InternetProbeTimeout = 4 * time.Second
+
+// InternetProbeHedge — the stagger between preflight probe endpoints
+// (the DoH resolver's own hedge shape): the first endpoint goes out
+// alone, the rest join one by one, and the FIRST success wins — a
+// blocked first endpoint costs the stagger, never the whole timeout
+// twice. Worst case stays ~timeout + (endpoints-1) × stagger.
+const InternetProbeHedge = 500 * time.Millisecond
+
+// InternetProbeEndpoints — the HTTPS endpoints the connect-time internet
+// preflight probes; a completed TLS+HTTP exchange on ANY ONE of them (any
+// status code — the certificate check is the anti-captive-portal proof)
+// means the internet is reachable. Deliberately NOT YouTube (YouTube may
+// be blocked while the internet is fine — that is Younblock's own job to
+// fix, not the preflight's) and not the secure-DNS providers alone (a
+// blocked DoH provider is not a blocked internet). Two name-based and two
+// IP-literal endpoints: the IP literals still answer when system DNS is
+// broken, which is exactly when a hostname-only probe would lie.
+var InternetProbeEndpoints = []string{
+	"https://www.google.com/generate_204",
+	"https://cp.cloudflare.com/",
+	"https://8.8.8.8/",
+	"https://1.1.1.1/",
+}
+
 // WatchdogInterval — how often the light health check runs while On.
 const WatchdogInterval = 120 * time.Second
 

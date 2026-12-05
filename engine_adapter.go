@@ -92,3 +92,23 @@ func (y *younblockEngine) Health() (degraded, warming bool) {
 	serving := st.Phase == engine.PhaseOn || st.Phase == engine.PhaseDegraded
 	return st.Phase == engine.PhaseDegraded, serving && !st.Warm
 }
+
+// LastStartMessage implements the bridge's MessageSource (D124): the
+// user-facing line for the last start failure's typed code, "" when the
+// code has no specific words (the bridge then shows the generic
+// connect-failure copy). The engine types the failure (NO_INTERNET
+// today); the words live here, with the host — the same split the
+// Android WebView's backend.ts and the lite screen's failedSubLine
+// carry on their sides.
+func (y *younblockEngine) LastStartMessage() string {
+	st := y.eng.GetState()
+	if st.Phase != engine.PhaseError || st.Error == nil {
+		return ""
+	}
+	switch st.Error.Code {
+	case "NO_INTERNET":
+		return "No internet connection. Younblock needs an active internet connection to work. Please connect to Wi-Fi or enable mobile data, then try again."
+	default:
+		return ""
+	}
+}

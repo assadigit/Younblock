@@ -12,6 +12,69 @@ every release are on the
 
 ## [Unreleased]
 
+### Fixed (the internet preflight round — D124)
+
+- **Younblock now verifies that the device actually has a working
+  internet connection before it starts a connection — on Windows,
+  Linux and Android.** Before this fix, pressing Connect with no
+  internet (Wi-Fi off, Wi-Fi enabled but not joined, connected to a
+  router that itself has no internet, or mobile data and Wi-Fi both
+  unavailable) could still show **Connected** while nothing could
+  actually reach anything. The app is a filter, not an internet source:
+  with no internet there is nothing to filter, and the screen said
+  otherwise.
+  - The check runs on every new connection press, before anything else
+    happens: no listener is started, no proxy setting is touched, no
+    VPN session is created (on Android the check runs BEFORE the VPN
+    consent and the TUN, so it always measures the real underlying
+    Wi-Fi/cellular network, never the app's own VPN interface).
+  - When the internet is unavailable the screen shows the honest
+    failure — "No internet connection. Younblock needs an active
+    internet connection to work. Please connect to Wi-Fi or enable
+    mobile data, then try again." — with the existing Retry action: fix
+    the network, press Try Again, done. No restart needed, and a
+    failed check can never read as Connected.
+  - **How it checks.** A shared preflight lives inside the engine's
+    connect sequence, with the cheapest and most authoritative signal
+    first: the operating system's own verdict where it has one (Android:
+    `ConnectivityManager`, `NET_CAPABILITY_INTERNET` +
+    `NET_CAPABILITY_VALIDATED`, VPN transports skipped — a
+    validated network is a fast pass, no network at all is a fast
+    fail), then a check that any active network connection exists at
+    all (Windows and Linux: any up, non-loopback interface with an
+    address — Ethernet exactly as well as Wi-Fi), and finally — where
+    the OS cannot tell — a lightweight active HTTPS probe: HEAD
+    requests to a small list of reliable endpoints (Google's and
+    Cloudflare's connectivity checks, two by name and two by IP so
+    even broken system DNS cannot cause a false "no internet"),
+    hedged so the first success wins, each bounded by a short
+    4-second timeout. A completed, certificate-verified exchange on
+    ANY ONE endpoint is proof the internet is reachable — which is
+    also what a captive portal cannot fake. YouTube availability is
+    deliberately NOT the test: YouTube may be blocked while the
+    internet is fine — unblocking YouTube is Younblock's own job, not
+    the preflight's.
+  - The check runs outside the start budget, the same way the Android
+    VPN consent gate does: a slow probe on a dead network fails
+    honestly in about five seconds (never a hang), a healthy network
+    adds well under a second. The existing connect semantics are
+    unchanged: a second press while connecting is still a cancel,
+    Stop still stops, the self-healing, the Fix Connection button and
+    the whole routing/DNS/proxy machinery below are untouched.
+  - The engine types the failure (`NO_INTERNET`); the wording lives in
+    each host's own copy layer — the Svelte screen (the Android
+    WebView and the web editions), the Windows Wails shell, and the
+    lite desktop exe all show the same line.
+- **The Android shell no longer starts a VPN session for a connection
+  that was never going to happen.** The engine state now carries a
+  `preflight` flag while the check runs; the shell holds the
+  consent/service flow until the verdict, so a failed preflight
+  finishes with zero VPN side effects (no service, no TUN, no
+  notification churn) — and the manifest gains `ACCESS_NETWORK_STATE`
+  (a normal, install-time permission) for the ConnectivityManager
+  scan, replacing the old "deliberately not requested" note with the
+  honest reason it is now needed.
+
 ### Changed (the routing-scope round — D123)
 
 - **Younblock now routes only a dedicated Chrome instance by default on

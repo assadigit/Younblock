@@ -48,6 +48,34 @@ type SocketProtector interface {
 	Protect(fd int32) bool
 }
 
+// ConnectivityProbe is the shell's native connectivity door (D124, the
+// connect-time internet preflight): Kotlin answers from ConnectivityManager
+// — the one place the OS's own, current view of internet reachability
+// lives. One string return (gomobile's single-value rule), whitelisted at
+// this bridge like FailStart's code vocabulary:
+//
+//   - "ok":      a non-VPN network holds NET_CAPABILITY_INTERNET and
+//     NET_CAPABILITY_VALIDATED — the OS itself verified
+//     internet access. The engine's preflight passes without
+//     its own probe.
+//   - "none":    no internet-capable network exists at all (Wi-Fi off,
+//     Wi-Fi enabled but not joined, no cellular). The preflight
+//     fails without its own probe — nothing could route it.
+//   - "unknown": internet-capable networks exist but none is validated
+//     (the router-without-internet and the
+//     working-but-unvalidated shapes look identical from the
+//     capability flags). The engine's own interface scan and
+//     HTTPS probe decide.
+//
+// Any other answer (or a throwing implementation) is treated as
+// "unknown": a broken door must never block a connect, the probe speaks.
+// The door is consulted before the VPN consent and the TUN, so the answer
+// describes the underlying network, never the app's own VPN interface.
+type ConnectivityProbe interface {
+	// InternetVerdict reports the OS's view: "ok" | "none" | "unknown".
+	InternetVerdict() string
+}
+
 // EventSink receives engine events and notices. Event names today:
 // "state" (full state JSON), "stats" (counters sample), "notice"
 // ({"kind":"failure"|"recovery","text":"..."}).
@@ -105,8 +133,8 @@ type Engine struct {
 // closes it again on every unwind (onRevoke, service death). Until
 // then a started engine honestly holds at "connecting": it never
 // reports "on" while nothing can route.
-func NewEngine(configDir string, protector SocketProtector, sink EventSink) (*Engine, error) {
-	m, err := newEngineForTest(configDir, protector, sink, nil)
+func NewEngine(configDir string, protector SocketProtector, sink EventSink, connectivity ConnectivityProbe) (*Engine, error) {
+	m, err := newEngineForTest(configDir, protector, sink, connectivity, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -119,11 +147,15 @@ func NewEngine(configDir string, protector SocketProtector, sink EventSink) (*En
 // overrides, resolver TLS pools). Unexported, so gomobile never binds it.
 // The start gate is left OPEN (host tests drive it explicitly through
 // m.plat / SetVpnReady); NewEngine is the only path that arms it closed.
-func newEngineForTest(configDir string, protector SocketProtector, sink EventSink, mutate func(*engine.Options)) (*Engine, error) {
+func newEngineForTest(configDir string, protector SocketProtector, sink EventSink, connectivity ConnectivityProbe, mutate func(*engine.Options)) (*Engine, error) {
 	var protect android.ProtectFunc
 	if protector != nil {
 		p := protector
 		protect = p.Protect
+	}
+	var connectivityDoor android.ConnectivityFunc
+	if connectivity != nil {
+		connectivityDoor = androidConnectivityDoor(connectivity)
 	}
 	var notify android.NotifyFunc
 	if sink != nil {
@@ -137,9 +169,10 @@ func newEngineForTest(configDir string, protector SocketProtector, sink EventSin
 		}
 	}
 	plat := android.New(android.Options{
-		ConfigDir: configDir,
-		Protect:   protect,
-		Notify:    notify,
+		ConfigDir:    configDir,
+		Protect:      protect,
+		Notify:       notify,
+		Connectivity: connectivityDoor,
 	})
 	// M8-aa (debug.19, versionCode 18): the report header names the exact
 	// debug round — versionName stays 1.6.6 across rounds, the -debug.NN
@@ -537,6 +570,26 @@ type protectedSink struct {
 func (p *protectedSink) OnEvent(name string, payload string) {
 	defer func() { _ = recover() }()
 	p.target.OnEvent(name, payload)
+}
+
+// androidConnectivityDoor turns the bound ConnectivityProbe interface
+// into the android adapter's ConnectivityFunc, whitelisting the verdict
+// vocabulary at the bridge (FailStart's code whitelist is the pattern):
+// anything outside "ok"/"none" — a garbage string, a throwing Kotlin
+// implementation — reads as unknown, and the engine's own probe decides.
+// A broken door must never block a connect.
+func androidConnectivityDoor(probe ConnectivityProbe) android.ConnectivityFunc {
+	return func() (reachable, known bool) {
+		defer func() { _ = recover() }()
+		switch probe.InternetVerdict() {
+		case "ok":
+			return true, true
+		case "none":
+			return false, true
+		default:
+			return false, false
+		}
+	}
 }
 
 // fanoutSink delivers one event to both consumers: the SSE hub (the

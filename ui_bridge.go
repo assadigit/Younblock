@@ -98,6 +98,16 @@ type HealthSource interface {
 	Health() (degraded, warming bool)
 }
 
+// MessageSource is the optional Engine capability behind the failed
+// state's specific copy (D124): when Start fails, LastStartMessage
+// returns the user-facing line for the failure's typed code — "" falls
+// back to the generic connect-failure copy. The engine's own error
+// codes (NO_INTERNET today) are typed; the words belong to the host, so
+// the adapter maps them and the bridge asks only for the finished line.
+type MessageSource interface {
+	LastStartMessage() string
+}
+
 // healthFrom reads the health pair off an engine that can report it.
 func healthFrom(engine Engine) (degraded, warming bool) {
 	if src, ok := engine.(HealthSource); ok {
@@ -184,7 +194,13 @@ func (b *Bridge) runStart(ctx context.Context, id uint64) {
 	}
 	b.cancel = nil
 	if err != nil {
-		b.snap = Snapshot{Phase: PhaseError, PingMs: -1, DownBytes: -1, UpBytes: -1, Message: "Could not connect. Try again."}
+		msg := "Could not connect. Try again."
+		if src, ok := b.engine.(MessageSource); ok {
+			if m := src.LastStartMessage(); m != "" {
+				msg = m
+			}
+		}
+		b.snap = Snapshot{Phase: PhaseError, PingMs: -1, DownBytes: -1, UpBytes: -1, Message: msg}
 	} else {
 		down, up, ping := b.engine.Stats()
 		b.snap = Snapshot{

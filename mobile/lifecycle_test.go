@@ -284,7 +284,7 @@ func TestLifecycleServiceDeath(t *testing.T) {
 // TestVpnStateNotRunning — the fresh engine's report is the quiet truth.
 func TestVpnStateNotRunning(t *testing.T) {
 	dir := t.TempDir()
-	m, err := NewEngine(dir, nil, nil)
+	m, err := NewEngine(dir, nil, nil, okProbe{})
 	if err != nil {
 		t.Fatalf("NewEngine: %v", err)
 	}
