@@ -6535,3 +6535,134 @@ on a non-built tree, so a `.gitkeep` placeholder was created for `go
 vet .` only and removed afterward (the path is `.gitignore`d). No
 system changes were made; no secrets were written into the repo; the
 GitHub token rides the environment only for the push.
+
+## The internet preflight round and its every-version release — v0.8.12 (2026-12-06, 1.6.19, versionCode 49 — D124)
+
+Date: 2026-12-05/06 (Asia/Tehran), machine: Linux sandbox, user `z`.
+
+The round in one line: a connect run now verifies that the device
+actually has working internet BEFORE anything else runs (listener,
+proxy, VPN session) — the shared engine preflight with the platform's
+native report, an active-interface fast-fail, and a hedged HTTPS probe
+with certificate verification — so an offline press of Connect can
+never read as Connected; and this session took the fix through the
+full every-version release lane (v0.8.12, app 1.6.19, versionCode 49)
+so every edition ships the guard. The engineering narrative and the
+reasoning are in `DECISIONS.md` D124; the user-facing note is the
+`[Unreleased]` Fixed section of `CHANGELOG.md` (the internet preflight
+round); the previous session's code work (commit cc53fe0) is described
+in its own HANDOFF block — this entry records the build-and-release
+half and completes the round.
+
+What this session did (complete, no TODOs):
+
+- The version line: `internal/config/defaults.go` AppVersion 1.6.19
+  (+ the D124 comment), `mobile/mobile.go`'s engine Options Version,
+  `android/app/build.gradle.kts` versionCode 49 / versionName 1.6.19
+  (+ the versionCode 49 comment), and the lite exe's version-info
+  (`cmd/younblock-lite/versioninfo.json` + both regenerated
+  `rsrc_windows_*.syso` via scripts/gen_lite_resources.py — the one
+  source of truth rule). `README.md`'s "If it won't connect" section
+  gained the No-internet-connection bullet (the first failure the
+  screen can now report, before anything starts).
+- The full test and build verification on this machine:
+  `go vet ./...` exit 0; `go test ./...` — all 20 packages with tests
+  green; cross-compiles GOOS=windows/amd64+386 (the app and the lite
+  exe), linux/amd64+386, android/arm64 — all BUILD_OK.
+- The three build lanes, run to completion in this sandbox (the
+  previous session could not: no Go, no Android SDK):
+  - `build.sh` — the frontend bundle, the Linux web editions, the
+    headless Windows engines, the Wails Windows apps (64/32,
+    cross-built), the NATIVE Linux app (the webkit stack fetched and
+    linked, so the deb/AppImage are the native-window editions), both
+    debs, both AppImages.
+  - `build-lite-desktop.sh` — the two dependency-free lite exes.
+  - `build-android.sh` — the Android SDK cmdline-tools + platform-
+    tools + platforms 26/36 + build-tools 36.1.0 + NDK 28.2.13676358
+    and a full JDK 21 (Temurin, user-space — the sandbox's java was a
+    JRE headless with no javac; gomobile bind needs javac) installed
+    under /home/z/tools; gomobile bind (arm/arm64/amd64, min API 26)
+    and `./gradlew assembleDebug` BUILD SUCCESSFUL — APK 36,609,033 B,
+    sha256 74a622d7167e6535974f069f90b494fa4301097d570307b0a4f72b5083365824.
+  - `build-offline-pack.sh` — the everything-inside pack (192M) and
+    the setup zip, from `git archive` of the v0.8.12 tag.
+- The release: tag v0.8.12 on the release-bump commit (e455c66),
+  `release-unified.sh v0.8.12 <notes-file>` with SKIP_BUILDS=1 (HEAD
+  exactly the tag, the artifacts from this very tree) — release
+  id 470562137, all 16 assets uploaded and listed:
+
+```
+asset: v1.6.19.apk  36609033 B  id 837765419
+asset: Younblock-1.6.19-i686.AppImage  4010032 B  id 837763972
+asset: Younblock-1.6.19-x86_64.AppImage  74417344 B  id 837764041
+asset: younblock-core-x86.exe  10701824 B  id 837765633
+asset: younblock-core.exe  11231232 B  id 837765710
+asset: younblock-linux-386  8339618 B  id 837765808
+asset: younblock-linux-amd64  8687778 B  id 837765872
+asset: younblock-linux-gui-amd64  12232064 B  id 837765955
+asset: younblock-lite-desktop-x86.exe  10217984 B  id 837766121
+asset: younblock-lite-desktop.exe  10685952 B  id 837766310
+asset: Younblock-offline_1.6.19.zip  200815973 B  id 837764451
+asset: younblock-setup_1.6.19.zip  7864 B  id 837766427
+asset: younblock-x86.exe  12810240 B  id 837766487
+asset: younblock.exe  13523456 B  id 837766644
+asset: younblock_1.6.19_amd64.deb  4091068 B  id 837766759
+asset: younblock_1.6.19_i386.deb  2976852 B  id 837766853
+```
+
+  Byte-verification: the script's built-in verify pass re-downloads
+  through browser_download_url with the Authorization header, which
+  CANNOT work on this (private) repo — the signed CDN redirect rejects
+  the forwarded token, so every compare read "RE-DOWNLOAD DIFFERS"
+  even though the uploads were fine. The honest path (the one the
+  v0.8.11 round recorded): re-download every asset through the API
+  with `Accept: application/octet-stream` and sha256-compare —
+  **16/16 byte-identical** (the table above's shas are the built
+  files', and every re-download matched byte-for-byte). The release
+  page body carries the notes file plus the checksum table.
+
+Commands run with real results (the load-bearing ones):
+
+```
+$ go vet ./...                          -> exit 0
+$ go test ./...                         -> 20 packages ok, 0 failures
+$ GOOS=windows GOARCH=amd64 go build .  -> BUILD_OK (386 too)
+$ GOOS=windows go build ./cmd/younblock-lite (amd64+386) -> BUILD_OK
+$ GOOS=android GOARCH=arm64 go build ./mobile -> BUILD_OK
+$ ./build.sh                            -> 11 artifacts, exit 0
+$ ./build-lite-desktop.sh               -> 2 exes, exit 0
+$ ./build-android.sh                    -> BUILD SUCCESSFUL in 1m47s, APK 36.6 MB
+$ ./build-offline-pack.sh               -> 192M pack + 7.7K setup zip, exit 0
+$ SKIP_BUILDS=1 ./release-unified.sh v0.8.12 <notes> -> release 470562137, 16 assets
+$ (API octet-stream re-download + sha256) -> 16/16 byte-identical
+```
+
+What could NOT be verified on this machine (stated honestly):
+
+- On-device behavior: the three Android shapes (airplane mode,
+  Wi-Fi-without-internet, healthy Wi-Fi; no VPN session on a failed
+  preflight), the Windows shells' offline warning on a real Windows,
+  and the lite exe's warning line on a real Windows — the lanes built
+  and the suites passed, but the field verdicts are the owner's
+  machines' to give (the Kotlin logic is unit-covered on the Go side
+  via the gomobile bridge tests; MainActivity parses clean).
+- The v0.8.11 page now carries the superseding pointer (the
+  v0.8.10→v0.8.11 precedent, applied through the API): a note that
+  v0.8.12 adds the honest offline guard — rendering is NOT superseded,
+  prefer v0.8.12 for the guard.
+
+The friction log for this round: the sandbox started empty again (no
+Go — 1.26.3 reinstalled user-space to /home/z/tools; the module cache
+from the previous round survived in /home/z/gopath and served the
+gomobile bind without the proxy); `java` was a JRE headless with no
+`javac`, so gomobile bind failed once ("exec: javac: executable file
+not found") — Temurin JDK 21 installed user-space fixed it; the disk
+filled to 90% after the NDK (2.2G) + gradle caches — freed by go
+clean -cache, the android build intermediates, and the gradle caches
+after the APK was built (the APK itself preserved at its path for the
+release script's cp); the release script's verify pass cannot byte-
+verify on a private repo (the browser_download_url + token redirect
+issue, on record above) — the API octet-stream re-download is the
+discipline; and one untracked stray (a 15M root-level younblock-lite.exe
+from the previous session's test) was deleted before the release.
+No secrets are in the repo; the token rode the environment only.
