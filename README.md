@@ -681,6 +681,14 @@ with Help > "Copy diagnostic report".
 
 The app now tells you **which part failed** right on the main screen:
 
+- "**No internet connection**" — the device itself has no working internet
+  (Wi-Fi off or not joined, a router that is itself offline, no mobile data).
+  The app checks this **before starting anything** — no VPN session, no proxy
+  change, no listener — so it can never say Connected while nothing works.
+  Connect to Wi-Fi or enable mobile data, then press **Try again**; no restart
+  needed. (Since 1.6.19 this check runs on every platform — Windows, Linux,
+  Android and the lite exe — and on Android it always measures the real
+  underlying Wi-Fi/cellular network, never the app's own tunnel.)
 - "On, but **secure DNS** isn't answering" — the secure lookup is being blocked
   on this network. Try a different secure-DNS provider: Settings > Advanced >
   Secure DNS servers (the change applies immediately, no restart needed), then

@@ -57,6 +57,20 @@ android {
         // place (the same pinned debug certificate, D85). The
         // versionName moves to 1.6.12 in lockstep with
         // internal/config AppVersion.
+        // versionCode 49: the internet preflight round (D124) — the
+        // honest offline guard: a connect run now verifies that the
+        // device actually has working internet BEFORE the VPN consent
+        // and the TUN (the engine's preflight calls back into the
+        // shell's ConnectivityManager door over the gomobile bridge —
+        // NET_CAPABILITY_INTERNET + NET_CAPABILITY_VALIDATED, VPN
+        // transports skipped so the check always measures the real
+        // underlying Wi-Fi/cellular network, never the app's own VPN
+        // interface; ACCESS_NETWORK_STATE added). On a failed check
+        // the shell never starts the VPN service, the screen stays
+        // Disconnected, and the honest "No internet connection"
+        // warning carries the existing Retry action. The engine's
+        // routing/DNS/proxy machinery below the preflight is
+        // untouched.
         // versionCode 47: the polished-simple round (D121) — the lite
         // desktop exe's SIX owner-reported points are fixed: the power
         // icon centered on the cap's axis under STOP (it sat 12 px
@@ -392,8 +406,8 @@ android {
         // certificate -- D85). The D84 rule: every debug build
         // bumps this. D103: the APK asset is named
         // v1.6.6-debug30.apk.
-        versionCode = 48
-        versionName = "1.6.18"
+        versionCode = 49
+        versionName = "1.6.19"
     }
 
     signingConfigs {

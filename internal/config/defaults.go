@@ -5,8 +5,8 @@
 package config
 
 import (
-	"strings"
-	"time"
+        "strings"
+        "time"
 )
 
 // ====================== CONFIGURATION (edit here) ======================
@@ -14,8 +14,19 @@ import (
 // AppName — the app's display name; the one place to rename it.
 const AppName = "Younblock"
 
-// AppVersion — shown in the UI and reported by --version. 1.6.18
-// rides the float-geometry round (D122), answering the owner's
+// AppVersion — shown in the UI and reported by --version. 1.6.19
+// rides the internet preflight round (D124): a connect run now
+// verifies that the device actually has working internet BEFORE
+// anything else happens — the platform's native report (Android's
+// ConnectivityManager VALIDATED verdict, the host's interface scan)
+// plus a hedged HTTPS probe with certificate verification — so an
+// offline press of Connect can never show Connected, never start a
+// VPN session, never touch a proxy, and never leave a zombie recovery
+// loop; the honest "No internet connection" warning with the Retry
+// action lands on every edition (Windows, Linux, Android, the lite
+// exe). The engine's routing, DNS and proxy machinery below the check
+// is untouched.
+// 1.6.18 rode the float-geometry round (D122), answering the owner's
 // follow-up on 1.6.17 ("much much better... fix the resolution and
 // low-bit quirks"): every path vertex is now FLOAT (GdipAddPathPolygon
 // — the PointF variant, floats by pointer, inside the integer/pointer
@@ -59,7 +70,7 @@ const AppName = "Younblock"
 // why). NOTE: the lite exe's version-info resource
 // (cmd/younblock-lite/rsrc_windows_*.syso) reads this constant —
 // scripts/gen_lite_resources.py regenerates it.
-const AppVersion = "1.6.18"
+const AppVersion = "1.6.19"
 
 // ListenHost — the proxy listens only on this machine, never on the network.
 const ListenHost = "127.0.0.1"
@@ -148,12 +159,12 @@ const GoogleVideoPrewarmInflight = 3
 // verdicts ride counters only (R21 — no names, no IPs in any log or
 // report).
 var OriginProbeNames = []string{
-	"youtubei.googleapis.com",
-	"www.googleapis.com",
-	"www.youtube.com",
-	"youtube.com",
-	"i.ytimg.com",
-	"yt3.ggpht.com",
+        "youtubei.googleapis.com",
+        "www.googleapis.com",
+        "www.youtube.com",
+        "youtube.com",
+        "i.ytimg.com",
+        "yt3.ggpht.com",
 }
 
 // OriginProbeBudget — the per-probe wall budget of the background
@@ -263,7 +274,7 @@ var DebugTesterBuild = ""
 
 // IsDebugTesterBuild reports whether this is the debug-tester lane.
 func IsDebugTesterBuild() bool {
-	return strings.EqualFold(strings.TrimSpace(DebugTesterBuild), "true")
+        return strings.EqualFold(strings.TrimSpace(DebugTesterBuild), "true")
 }
 
 // DNSCacheMinTTL — shortest lifetime an answer is remembered for.
@@ -886,10 +897,10 @@ const InternetProbeHedge = 500 * time.Millisecond
 // IP-literal endpoints: the IP literals still answer when system DNS is
 // broken, which is exactly when a hostname-only probe would lie.
 var InternetProbeEndpoints = []string{
-	"https://www.google.com/generate_204",
-	"https://cp.cloudflare.com/",
-	"https://8.8.8.8/",
-	"https://1.1.1.1/",
+        "https://www.google.com/generate_204",
+        "https://cp.cloudflare.com/",
+        "https://8.8.8.8/",
+        "https://1.1.1.1/",
 }
 
 // WatchdogInterval — how often the light health check runs while On.
@@ -935,42 +946,42 @@ var HealSweepOrder = []Method{MethodLegacy, MethodStrong, MethodBalanced, Method
 // position, and the hedged walk reaches these only when the earlier
 // ones stall or fail.
 var defaultDoHServers = []DoHServer{
-	{
-		Name:      "RethinkDNS",
-		URL:       "https://sky.rethinkdns.com/?dns={dns}",
-		Bootstrap: []string{"172.67.162.27"},
-	},
-	{
-		Name:      "Cloudflare",
-		URL:       "https://cloudflare-dns.com/dns-query?dns={dns}",
-		Bootstrap: []string{"1.1.1.1", "1.0.0.1"},
-	},
-	{
-		Name:      "Google",
-		URL:       "https://dns.google/dns-query?dns={dns}",
-		Bootstrap: []string{"8.8.8.8", "8.8.4.4"},
-	},
-	{
-		Name:      "Cloudflare IP",
-		URL:       "https://1.1.1.1/dns-query?dns={dns}",
-		Bootstrap: []string{"1.1.1.1"},
-	},
-	{
-		Name:      "Google IP",
-		URL:       "https://8.8.8.8/dns-query?dns={dns}",
-		Bootstrap: []string{"8.8.8.8"},
-	},
+        {
+                Name:      "RethinkDNS",
+                URL:       "https://sky.rethinkdns.com/?dns={dns}",
+                Bootstrap: []string{"172.67.162.27"},
+        },
+        {
+                Name:      "Cloudflare",
+                URL:       "https://cloudflare-dns.com/dns-query?dns={dns}",
+                Bootstrap: []string{"1.1.1.1", "1.0.0.1"},
+        },
+        {
+                Name:      "Google",
+                URL:       "https://dns.google/dns-query?dns={dns}",
+                Bootstrap: []string{"8.8.8.8", "8.8.4.4"},
+        },
+        {
+                Name:      "Cloudflare IP",
+                URL:       "https://1.1.1.1/dns-query?dns={dns}",
+                Bootstrap: []string{"1.1.1.1"},
+        },
+        {
+                Name:      "Google IP",
+                URL:       "https://8.8.8.8/dns-query?dns={dns}",
+                Bootstrap: []string{"8.8.8.8"},
+        },
 }
 
 // defaultYouTubeDomains — hosts the PAC script sends through the proxy in "youtube" mode.
 var defaultYouTubeDomains = []string{
-	"youtube.com",
-	"youtu.be",
-	"googlevideo.com",
-	"ytimg.com",
-	"ggpht.com",
-	"youtube-nocookie.com",
-	"youtubei.googleapis.com",
+        "youtube.com",
+        "youtu.be",
+        "googlevideo.com",
+        "ytimg.com",
+        "ggpht.com",
+        "youtube-nocookie.com",
+        "youtubei.googleapis.com",
 }
 
 // =======================================================================
@@ -979,39 +990,39 @@ var defaultYouTubeDomains = []string{
 type Mode string
 
 const (
-	// ModeYouTube proxies only the YouTube domain list (default).
-	ModeYouTube Mode = "youtube"
-	// ModeAll proxies every host except localhost and private ranges.
-	ModeAll Mode = "all"
-	// ModeManual touches nothing; the UI shows the address to enter by hand.
-	ModeManual Mode = "manual"
+        // ModeYouTube proxies only the YouTube domain list (default).
+        ModeYouTube Mode = "youtube"
+        // ModeAll proxies every host except localhost and private ranges.
+        ModeAll Mode = "all"
+        // ModeManual touches nothing; the UI shows the address to enter by hand.
+        ModeManual Mode = "manual"
 )
 
 // Method selects the fragmentation preset.
 type Method string
 
 const (
-	// MethodAuto starts with balanced and lets auto-heal choose.
-	MethodAuto Method = "auto"
-	// MethodLight sends few, large pieces.
-	MethodLight Method = "light"
-	// MethodBalanced is the default first try.
-	MethodBalanced Method = "balanced"
-	// MethodStrong sends smaller pieces.
-	MethodStrong Method = "strong"
-	// MethodLegacy reproduces the old Python rule exactly.
-	MethodLegacy Method = "legacy"
+        // MethodAuto starts with balanced and lets auto-heal choose.
+        MethodAuto Method = "auto"
+        // MethodLight sends few, large pieces.
+        MethodLight Method = "light"
+        // MethodBalanced is the default first try.
+        MethodBalanced Method = "balanced"
+        // MethodStrong sends smaller pieces.
+        MethodStrong Method = "strong"
+        // MethodLegacy reproduces the old Python rule exactly.
+        MethodLegacy Method = "legacy"
 )
 
 // Valid reports whether m is a known mode.
 func (m Mode) Valid() bool {
-	return m == ModeYouTube || m == ModeAll || m == ModeManual
+        return m == ModeYouTube || m == ModeAll || m == ModeManual
 }
 
 // Valid reports whether m is a known method.
 func (m Method) Valid() bool {
-	return m == MethodAuto || m == MethodLight || m == MethodBalanced ||
-		m == MethodStrong || m == MethodLegacy
+        return m == MethodAuto || m == MethodLight || m == MethodBalanced ||
+                m == MethodStrong || m == MethodLegacy
 }
 
 // RoutingTarget selects how Windows points its traffic at the local proxy
@@ -1042,12 +1053,12 @@ func (m Method) Valid() bool {
 type RoutingTarget string
 
 const (
-	// RoutingTargetChrome routes only a dedicated Chrome instance (D123
-	// default). The system-wide proxy is left untouched.
-	RoutingTargetChrome RoutingTarget = "chrome"
-	// RoutingTargetSystem routes the whole Windows network through the
-	// proxy (the pre-D123 behavior).
-	RoutingTargetSystem RoutingTarget = "system"
+        // RoutingTargetChrome routes only a dedicated Chrome instance (D123
+        // default). The system-wide proxy is left untouched.
+        RoutingTargetChrome RoutingTarget = "chrome"
+        // RoutingTargetSystem routes the whole Windows network through the
+        // proxy (the pre-D123 behavior).
+        RoutingTargetSystem RoutingTarget = "system"
 )
 
 // DefaultRoutingTarget is the shipped default (D123): route only a
@@ -1057,30 +1068,30 @@ const DefaultRoutingTarget = RoutingTargetChrome
 
 // Valid reports whether r is a known routing target.
 func (r RoutingTarget) Valid() bool {
-	return r == RoutingTargetChrome || r == RoutingTargetSystem
+        return r == RoutingTargetChrome || r == RoutingTargetSystem
 }
 
 // DoHServer is one secure-DNS service: a display name, a URL template that
 // contains {dns} where the encoded query goes, and bootstrap IP addresses used
 // to reach the service before DNS itself works.
 type DoHServer struct {
-	Name      string   `json:"name"`
-	URL       string   `json:"url"`
-	Bootstrap []string `json:"bootstrap"`
+        Name      string   `json:"name"`
+        URL       string   `json:"url"`
+        Bootstrap []string `json:"bootstrap"`
 }
 
 // Defaults returns the built-in DoH server list (a copy).
 func Defaults() []DoHServer {
-	out := make([]DoHServer, len(defaultDoHServers))
-	for i, s := range defaultDoHServers {
-		out[i] = DoHServer{Name: s.Name, URL: s.URL, Bootstrap: append([]string(nil), s.Bootstrap...)}
-	}
-	return out
+        out := make([]DoHServer, len(defaultDoHServers))
+        for i, s := range defaultDoHServers {
+                out[i] = DoHServer{Name: s.Name, URL: s.URL, Bootstrap: append([]string(nil), s.Bootstrap...)}
+        }
+        return out
 }
 
 // DefaultDomains returns the built-in YouTube domain list (a copy).
 func DefaultDomains() []string {
-	return append([]string(nil), defaultYouTubeDomains...)
+        return append([]string(nil), defaultYouTubeDomains...)
 }
 
 // DefaultApps returns the built-in per-app allow-list: the YouTube app
@@ -1097,11 +1108,11 @@ func DefaultDomains() []string {
 // so the five-app default is safe on devices with only some of them.
 // A fresh copy every call; never share the slice.
 func DefaultApps() []string {
-	return []string{
-		"com.google.android.youtube",
-		"com.android.chrome",
-		"org.mozilla.firefox",
-		"com.opera.browser",
-		"com.brave.browser",
-	}
+        return []string{
+                "com.google.android.youtube",
+                "com.android.chrome",
+                "org.mozilla.firefox",
+                "com.opera.browser",
+                "com.brave.browser",
+        }
 }
