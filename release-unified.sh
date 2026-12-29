@@ -200,6 +200,7 @@ row_emit() { # row_emit <system> — the table row, or nothing when empty
   btn_add younblock-linux-gui-amd64 GUI amd64 f0883e linux
   btn_add "younblock_${VER}_amd64.deb" DEB amd64 f85149 debian
   btn_add "younblock_${VER}_i386.deb" DEB i386 f85149 debian
+  btn_add "Younblock-$VER-x86_64.flatpak" Flatpak x86_64 f0883e flathub
   btn_add younblock-linux-amd64 Core amd64 f0883e
   btn_add younblock-linux-386 Core i386 f0883e
   row_emit "Linux"
