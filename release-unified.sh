@@ -138,6 +138,7 @@ fi
 
 CHECKSUMS="$(mktemp)"
 BODY="$(mktemp)"
+DOWNLOAD_MD="$(mktemp)"
 {
   echo "## SHA-256 checksums"
   echo
@@ -148,8 +149,71 @@ BODY="$(mktemp)"
   echo '```'
 } >"$CHECKSUMS"
 
+# ---------------------------------------------------------------------------
+# [4b] The Stremio-style download table (the owner's picture): the release
+#      page OPENS with a System | Download table — dark pill buttons
+#      (shields.io flat-square: dark label segment + colored arch segment,
+#      the picture's button+badge shape) with the picture's color language:
+#      green Android, blue Windows, orange AppImage/GUI/core, red deb, gray
+#      offline. A button joins only when its artifact actually shipped in
+#      dist/ — the same honest-skip rule the build lanes keep; a row with no
+#      shipped artifacts is skipped whole.
+# ---------------------------------------------------------------------------
+SH="https://img.shields.io/badge"
+SQ="style=flat-square&labelColor=30363d"
+DL_BASE="https://github.com/$REPO/releases/download/$TAG"
+
+CELL=""
+btn_reset() { CELL=""; }
+btn_add() { # btn_add <asset> <label> <msg> <color> [<logo>]
+  local asset="$1" label="$2" msg="$3" color="$4" logo="${5:-}" logo_q="" esc=""
+  [ -f "dist/$asset" ] || return 0
+  [ -n "$logo" ] && logo_q="&logo=$logo&logoColor=white"
+  esc="${msg//_/__}"; esc="${esc//-/--}"; esc="${esc// /_}"
+  if [ -n "$CELL" ]; then CELL="$CELL <br> "; fi
+  CELL="$CELL[![$label $msg]($SH/$label-$esc-$color?$SQ$logo_q)]($DL_BASE/$asset)"
+}
+row_emit() { # row_emit <system> — the table row, or nothing when empty
+  [ -n "$CELL" ] || return 0
+  echo "| **$1** | $CELL |"
+}
+
+{
+  echo "## Download"
+  echo
+  echo "| System | Download |"
+  echo "|:-------|:---------|"
+  btn_reset
+  btn_add "$APK_NAME" APK Universal 3fb950 android
+  row_emit "Android"
+  btn_reset
+  btn_add younblock.exe App x64 388bfd windows
+  btn_add younblock-x86.exe App x86 388bfd windows
+  btn_add younblock-lite-desktop.exe Lite x64 388bfd windows
+  btn_add younblock-lite-desktop-x86.exe Lite x86 388bfd windows
+  btn_add younblock-core.exe Core x64 388bfd
+  btn_add younblock-core-x86.exe Core x86 388bfd
+  row_emit "Windows"
+  btn_reset
+  btn_add "Younblock-$VER-x86_64.AppImage" AppImage x86_64 f0883e appimage
+  btn_add "Younblock-$VER-i686.AppImage" AppImage i686 f0883e appimage
+  btn_add younblock-linux-gui-amd64 GUI amd64 f0883e linux
+  btn_add "younblock_${VER}_amd64.deb" DEB amd64 f85149 debian
+  btn_add "younblock_${VER}_i386.deb" DEB i386 f85149 debian
+  btn_add younblock-linux-amd64 Core amd64 f0883e
+  btn_add younblock-linux-386 Core i386 f0883e
+  row_emit "Linux"
+  btn_reset
+  btn_add "Younblock-offline_${VER}.zip" Offline "full pack" 6e7681
+  btn_add "younblock-setup_${VER}.zip" Setup scripts 6e7681
+  row_emit "Offline"
+  echo
+} >"$DOWNLOAD_MD"
+
 {
   echo "# Younblock $TAG — every version, one release, one UI"
+  echo
+  cat "$DOWNLOAD_MD"
   echo
   if [ -n "$NOTES_FILE" ] && [ -f "$NOTES_FILE" ]; then
     cat "$NOTES_FILE"
@@ -196,7 +260,7 @@ for a in json.load(open(sys.argv[1])):
 
 UPLOAD_BASE="https://uploads.github.com/repos/$REPO/releases/$RELEASE_ID/assets"
 LISTING="$(mktemp)"
-trap 'rm -f "$CHECKSUMS" "$BODY" "$LISTING"' EXIT
+trap 'rm -f "$CHECKSUMS" "$BODY" "$LISTING" "$DOWNLOAD_MD"' EXIT
 curl -s -H "$(auth_header)" \
   "https://api.github.com/repos/$REPO/releases/$RELEASE_ID/assets" -o "$LISTING"
 for f in "${ASSETS[@]}"; do
