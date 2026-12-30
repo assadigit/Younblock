@@ -12,6 +12,13 @@ every release are on the
 
 ## [Unreleased]
 
+### Added (the agent workflow kit — owner-ordered)
+
+- The Multi-Agent Git Workflow Kit (`.agent-workflow/`) + coordination infrastructure
+  (`coordination/`), so every coding session automatically follows the same
+  coordination and work-preservation protocols; `AGENTS.md` gains the routing
+  section. Docs-only; no app code touched.
+
 ### Fixed (the internet preflight round — D124)
 
 - **Younblock now verifies that the device actually has a working
